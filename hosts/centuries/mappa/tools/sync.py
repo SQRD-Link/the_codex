@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+from collections import Counter
 import datetime as dt
 import ipaddress
 import json
@@ -78,7 +79,8 @@ def http_json(url: str, headers: dict | None = None, data: dict | None = None, v
         with urllib.request.urlopen(req, context=_ctx(verify), timeout=timeout) as r:
             return json.loads(r.read().decode())
     except urllib.error.HTTPError as e:  # surface the server's reason, not just the status
-        body = e.read().decode(errors="replace")[:300].replace("\n", " ")
+        with e:
+            body = e.read(300).decode(errors="replace").replace("\n", " ")
         raise RuntimeError(f"{e.code} {e.reason} from {url.split('?')[0]}: {body}") from None
 
 
@@ -116,7 +118,7 @@ def netbox_all(base: str, token: str, path: str) -> list[dict]:
     return out
 
 
-def from_netbox(norm: Norm, drift: list) -> tuple[list[dict], set[int]]:
+def from_netbox(norm: Norm, drift: list, *, agents: dict[str, str] | None = None) -> tuple[list[dict], set[int]]:
     base, token = os.environ.get("NETBOX_URL"), os.environ.get("NETBOX_TOKEN")
     if not base or not token:
         raise RuntimeError("NETBOX_URL and NETBOX_TOKEN are required")
@@ -139,6 +141,9 @@ def from_netbox(norm: Norm, drift: list) -> tuple[list[dict], set[int]]:
 
     def mk(obj: dict, kind_key: str, kind: str) -> dict:
         name = norm(obj["name"])
+        agent_id = (obj.get("custom_fields") or {}).get("arcane_environment_id")
+        if agents is not None and agent_id is not None and agent_id != "":
+            agents[name] = str(agent_id)
         primary = ((obj.get("primary_ip4") or {}).get("address") or "").split("/")[0] or None
         all_ips = by_obj.get((kind_key, obj["id"]), [])
         if not primary and all_ips:
@@ -476,45 +481,62 @@ def from_codex(hosts: list[dict], codex: pathlib.Path | None) -> bool:
 
 
 def _arcane_pages(base: str, path: str, hdr: dict, verify: bool) -> list[dict]:
-    """GET every page of an Arcane list endpoint ({data: [...], pagination: {totalItems}})."""
+    """Read a complete Arcane v3 container list or reject the snapshot."""
     out: list[dict] = []
+    seen: set[str] = set()
+    expected: int | None = None
     while True:
-        sep = "&" if "?" in path else "?"
-        page = http_json(f"{base}{path}{sep}start={len(out)}&limit=100", hdr, verify=verify)
-        rows = page.get("data") or []
-        out += rows
-        total = (page.get("pagination") or {}).get("totalItems", len(out))
-        if not rows or len(out) >= total:
+        page = http_json(f"{base}{path}?start={len(out)}&limit=100", hdr, verify=verify)
+        if not isinstance(page, dict) or page.get("success") is not True or not isinstance(page.get("data"), list):
+            raise ValueError("unexpected Arcane container response")
+        pagination = page.get("pagination") or {}
+        total, more = pagination.get("totalItems"), pagination.get("hasNextPage")
+        if type(total) is not int or total < 0 or type(more) is not bool or (expected is not None and total != expected):
+            raise ValueError("Arcane container page total missing or changed while reading")
+        expected = total
+        rows = page["data"]
+        for row in rows:
+            if not isinstance(row, dict) or not isinstance(row.get("id"), str) or not row["id"] or row["id"] in seen:
+                raise ValueError("Arcane container page has a missing or duplicate ID")
+            if not isinstance(row.get("state"), str):
+                raise ValueError("Arcane container page has a missing state")
+            seen.add(row["id"])
+        out.extend(rows)
+        if (more and (not rows or len(out) >= total)) or (not more and len(out) != total):
+            raise ValueError("Arcane container pagination was incomplete")
+        if not more:
             return out
 
 
-def from_arcane(hosts: list[dict], norm: Norm, drift: list, codex_listed: bool = False, vlans: list[dict] | None = None) -> bool:
-    """Running Docker Compose projects per host. One Arcane environment per host, named after the host id
-    (or an alias of it). Needs a key with environments:list (global) and containers:list only.
+def from_arcane(hosts: list[dict], norm: Norm, drift: list, codex_listed: bool = False,
+                vlans: list[dict] | None = None, *, agents: dict[str, str]) -> bool:
+    """Running Docker Compose projects per host. IDs come from NetBox's arcane_environment_id field.
+    The key only needs containers:list for the mapped agents; agent discovery is not required.
 
     A running container with its own address inside a policy VLAN (a macvlan, e.g. the secondary AdGuard) is not a
-    NetBox device or VM, but ACL rules name it. It becomes a host of kind "container" on the environment's host,
+    NetBox device or VM, but ACL rules name it. It becomes a host of kind "container" on the agent's host,
     named after the container (rename it through policy.aliases)."""
     url, key = os.environ.get("ARCANE_URL"), os.environ.get("ARCANE_API_KEY")
     if not (url and key):
+        return False
+    if not agents:
+        drift.append({"severity": "warn", "object": "arcane", "message": "No NetBox hosts have an Arcane agent ID."})
         return False
     base, hdr, verify = url.rstrip("/") + "/api", {"X-Api-Key": key.strip()}, env_bool("ARCANE_VERIFY_TLS")
     by = {h["id"]: h for h in hosts}
     known_ips = {ip for h in hosts for ip in [h.get("ip"), *h.get("legacy_ips", [])] if ip}
     lan = [ipaddress.ip_network(v["subnet"]) for v in (vlans or [])]
     covered: set[str] = set()
-    for env in _arcane_pages(base, "/environments", hdr, verify):
-        if not env.get("enabled", True):
+    id_counts = Counter(agents.values())
+    for host_id, agent_id in agents.items():
+        if host_id not in by or id_counts[agent_id] != 1 or not re.fullmatch(r"0|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", agent_id):
+            drift.append({"severity": "warn", "object": host_id, "message": "Invalid or duplicate Arcane agent mapping in NetBox."})
             continue
-        host_id = norm(env.get("name") or env["id"])
-        h = by.get(host_id)
-        if not h:
-            drift.append({"severity": "warn", "object": str(env.get("name") or env["id"]), "message": "Arcane environment matches no host. Name it after the host id, or add it to policy.aliases."})
-            continue
+        h = by[host_id]
         try:
-            rows = _arcane_pages(base, f"/environments/{env['id']}/containers", hdr, verify)
+            rows = _arcane_pages(base, f"/agents/{agent_id}/containers", hdr, verify)
         except Exception as e:  # one unreachable agent must not hide the rest
-            drift.append({"severity": "info", "object": host_id, "message": f"Arcane could not list containers: {e}"})
+            drift.append({"severity": "warn", "object": host_id, "message": f"Arcane inventory unavailable; kept fallback services: {e}"})
             continue
         running: set[str] = set()
         for c in rows:
@@ -654,8 +676,9 @@ def main() -> int:
     drift: list[dict] = []
     sources = {"netbox": False, "proxmox": False, "omada": False, "omada_acl": False, "codex": False, "arcane": False, "pangolin": False, "adguard": False}
 
+    agents: dict[str, str] = {}
     try:
-        hosts, nb_vids = from_netbox(norm, drift)
+        hosts, nb_vids = from_netbox(norm, drift, agents=agents)
         sources["netbox"] = True
     except Exception as e:
         print(f"NetBox failed, keeping the old inventory: {e}", file=sys.stderr)
@@ -670,7 +693,7 @@ def main() -> int:
     sources["omada"] = counts is not None
     sources["codex"] = from_codex(hosts, pathlib.Path(a.codex) if a.codex else None)
     try:
-        sources["arcane"] = from_arcane(hosts, norm, drift, sources["codex"], policy.get("vlans"))
+        sources["arcane"] = from_arcane(hosts, norm, drift, sources["codex"], policy.get("vlans"), agents=agents)
     except Exception as e:
         drift.append({"severity": "info", "object": "arcane", "message": f"Unavailable: {e}"})
     sources["omada_acl"] = bool(from_omada_acl(policy, hosts, drift))
