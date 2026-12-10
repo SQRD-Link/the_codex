@@ -33,6 +33,9 @@ services:
     container_name: mappa-sync
     restart: unless-stopped
     env_file: .env
+    extra_hosts:
+      # Keep the original TLS hostname but reach Arcane through LAN Pangolin, not Cloudflare.
+      - docker.sqrd.link=10.10.100.252
     volumes:
       - ./tools:/tools:ro
       - ./site/data:/repo-data:ro

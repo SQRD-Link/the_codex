@@ -17,10 +17,10 @@ Read all of this before editing anything.
 | Fact | Source of truth | File you touch |
 |---|---|---|
 | A host exists, its IP, role, tags, parent | NetBox | none. Fix NetBox, then run `tools/sync.py`. If NetBox has no IP for a Proxmox guest, sync takes the static IP from the guest's Proxmox config (and says so as info). Proxmox templates are ignored |
-| A Docker container with its own LAN address (macvlan), e.g. adguard-2 | Arcane (found automatically, kind `container`, parent = its environment's host) | none. Rename it in `policy.aliases` (container name -> host id) |
+| A Docker container with its own LAN address (macvlan), e.g. adguard-2 | Arcane (found automatically, kind `container`, parent = the agent's host) | none. Rename it in `policy.aliases` (container name -> host id) |
 | LXC vs VM, running or stopped | Proxmox | none (sync pulls it) |
 | Client counts per VLAN | Omada | none (sync pulls it) |
-| Services on a host | Arcane (running compose projects), falling back to `the_codex/hosts/<host>/<app>/` | none. Map an Arcane environment name to its host in `policy.aliases` |
+| Services on a host | Arcane v3 (running compose projects), falling back to `the_codex/hosts/<host>/<app>/` | Set `arcane_environment_id` on the device or VM in NetBox to its Arcane agent ID (`0` for local Docker). |
 | Pangolin resources that are intentionally unauthenticated | here | `policy.json` → `expect.no_pangolin_auth` (resource names) |
 | VLANs, subnets, ward names, order | here | `site/data/policy.json` → `vlans` |
 | Gateway ACL rules | Omada (live, read-only via Open API) | none. `mappa-sync` writes the live rules into the *served* copy of `policy.json` on every run; the repo file is never edited. `policy.json` → `acl.rules` is only the fallback shown when Omada is unreachable. A rule that refers to something that is not a known host or VLAN is listed in Errata and not drawn. The gear column has room for nine gears, so consecutive rules with the same action are grouped under a shared label ("1-4"); click a gear to see every rule in it |

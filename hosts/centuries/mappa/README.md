@@ -43,6 +43,8 @@ python3 tools/bundle.py                   # dist/pianta-della-rete.html
 
 Deploy: copy the folder to `/srv/docker/compose/mappa/`, create `.env`, run `mkdir -p /srv/docker/volumes/mappa/data`, then `docker compose up -d`. Add a Pangolin resource for `mappa.sqrd.link` → centuries Traefik, because the wildcard lands on Pangolin first. Add `mappa` to NetBox as a service on centuries.
 
+For Arcane v3, populate the NetBox device or VM's `arcane_environment_id` with its Arcane agent ID (`0` for local Docker). Mappa reads containers directly by ID with a `containers:list` key; the key does not need permission to list agents. An unavailable or incomplete Arcane inventory leaves that host's fallback services in place and appears in Errata. To deploy only this sync change, recreate `mappa-sync`; nginx does not need a restart.
+
 ## Automation options
 
 1. **The sidecar (default).** It re-syncs every hour. Zero moving parts.
