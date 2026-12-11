@@ -481,16 +481,20 @@ def _arcane_pages(base: str, path: str, hdr: dict, verify: bool) -> list[dict]:
     while True:
         sep = "&" if "?" in path else "?"
         page = http_json(f"{base}{path}{sep}start={len(out)}&limit=100", hdr, verify=verify)
-        rows = page.get("data") or []
+        rows = page.get("data")
+        total = (page.get("pagination") or {}).get("totalItems")
+        if page.get("success") is not True or not isinstance(rows, list) or type(total) is not int:
+            raise ValueError("Malformed Arcane inventory page")
         out += rows
-        total = (page.get("pagination") or {}).get("totalItems", len(out))
-        if not rows or len(out) >= total:
+        if len(out) == total:
             return out
+        if not rows or len(out) > total:
+            raise ValueError("Incomplete Arcane inventory")
 
 
 def from_arcane(hosts: list[dict], norm: Norm, drift: list, codex_listed: bool = False, vlans: list[dict] | None = None) -> bool:
-    """Running Docker Compose projects per host. One Arcane environment per host, named after the host id
-    (or an alias of it). Needs a key with environments:list (global) and containers:list only.
+    """Running Docker Compose projects per host from the Arcane v3 agents API.
+    Needs a key with containers:list for the configured agents.
 
     A running container with its own address inside a policy VLAN (a macvlan, e.g. the secondary AdGuard) is not a
     NetBox device or VM, but ACL rules name it. It becomes a host of kind "container" on the environment's host,
@@ -503,16 +507,21 @@ def from_arcane(hosts: list[dict], norm: Norm, drift: list, codex_listed: bool =
     known_ips = {ip for h in hosts for ip in [h.get("ip"), *h.get("legacy_ips", [])] if ip}
     lan = [ipaddress.ip_network(v["subnet"]) for v in (vlans or [])]
     covered: set[str] = set()
-    for env in _arcane_pages(base, "/environments", hdr, verify):
-        if not env.get("enabled", True):
-            continue
-        host_id = norm(env.get("name") or env["id"])
+    # Scoped inventory keys can read containers by ID but see an empty /agents list.
+    # These are the stable IDs of the three Docker hosts in this homelab.
+    agents = (
+        {"id": "0", "name": "nastradamus"},
+        {"id": "f353df6e-20fe-4c0f-b194-71e742f15fc3", "name": "centuries"},
+        {"id": "30e4bec7-ae5f-4e68-80c8-334933498d8e", "name": "modcaves"},
+    )
+    for env in agents:
+        host_id = norm(env["name"])
         h = by.get(host_id)
         if not h:
             drift.append({"severity": "warn", "object": str(env.get("name") or env["id"]), "message": "Arcane environment matches no host. Name it after the host id, or add it to policy.aliases."})
             continue
         try:
-            rows = _arcane_pages(base, f"/environments/{env['id']}/containers", hdr, verify)
+            rows = _arcane_pages(base, f"/agents/{env['id']}/containers", hdr, verify)
         except Exception as e:  # one unreachable agent must not hide the rest
             drift.append({"severity": "info", "object": host_id, "message": f"Arcane could not list containers: {e}"})
             continue
