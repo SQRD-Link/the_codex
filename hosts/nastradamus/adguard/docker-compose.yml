@@ -3,9 +3,23 @@
 services:
   adguard:
     image: adguard/adguardhome:latest
-    container_name: adguard-home-2
+    container_name: adguardhome
     restart: unless-stopped
-    network_mode: host  # Needs host networking for DNS (port 53)
+    networks:
+      treenet_macvlan:
+        ipv4_address: 10.10.100.2
     volumes:
-      - /srv/docker/volumes/adguard/work:/opt/adguardhome/work
-      - /srv/docker/volumes/adguard/conf:/opt/adguardhome/conf
+      - type: bind
+        source: /mnt/dataverse/automatons/data/adguard
+        target: /opt/adguardhome/work
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /mnt/dataverse/automatons/config/adguard
+        target: /opt/adguardhome/conf
+        bind:
+          create_host_path: false
+
+networks:
+  treenet_macvlan:
+    external: true
