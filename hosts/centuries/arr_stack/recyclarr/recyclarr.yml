@@ -1,0 +1,80 @@
+# /srv/docker/volumes/recyclarr/config/recyclarr.yml
+radarr:
+  movies:
+    base_url: http://radarr:7878
+    api_key: !env_var RADARR_API_KEY
+    delete_old_custom_formats: true
+
+    quality_definition:
+      type: movie
+      qualities:
+        - name: Bluray-2160p
+          max: 300
+          preferred: 250
+        - name: WEBDL-2160p
+          max: 200
+          preferred: 150
+        - name: WEBRip-2160p
+          max: 200
+          preferred: 150
+
+    quality_profiles:
+      - trash_id: 64fb5f9858489bdac2af690e27c8f42f # UHD Bluray + WEB
+        name: 4K Sized & Audio Optimized
+        upgrade:
+          allowed: true
+          until_quality: Bluray-2160p
+          until_score: 0
+        reset_unmatched_scores:
+          enabled: true
+        qualities:
+          - name: Bluray-2160p
+          - name: WEBDL-2160p
+          - name: WEBRip-2160p
+          - name: Bluray-1080p
+          - name: WEB 1080p
+            qualities:
+              - WEBDL-1080p
+              - WEBRip-1080p
+
+    custom_formats:
+      - trash_ids:
+          - 923b6abef9b17f937fab56cfcf89e1f1
+        assign_scores_to:
+          - name: 4K Sized & Audio Optimized
+            score: -10000
+
+sonarr:
+  tv:
+    base_url: http://sonarr:8989
+    api_key: !env_var SONARR_API_KEY
+    delete_old_custom_formats: true
+
+    quality_definition:
+      type: series
+
+    quality_profiles:
+      - trash_id: d1498e7d189fbe6c7110ceaabb7473e6 # WEB-2160p
+        name: 4K x265 Preferred
+        upgrade:
+          allowed: true
+          until_quality: WEB 2160p
+          until_score: 0
+        reset_unmatched_scores:
+          enabled: true
+        qualities:
+          - name: WEB 2160p
+            qualities:
+              - WEBDL-2160p
+              - WEBRip-2160p
+          - name: WEB 1080p
+            qualities:
+              - WEBDL-1080p
+              - WEBRip-1080p
+
+    custom_formats:
+      - trash_ids:
+          - 9b27ab6498ec0f31a3353992e19434ca
+        assign_scores_to:
+          - name: 4K x265 Preferred
+            score: -10000
