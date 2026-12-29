@@ -22,6 +22,7 @@ services:
       DB_POSTGRESDB_DATABASE: n8n_ci
       DB_POSTGRESDB_USER: n8n_ci
       DB_POSTGRESDB_PASSWORD: n8n_disposable_fixture
+      N8N_ENCRYPTION_KEY: n8n_disposable_ci_only_key
       N8N_DIAGNOSTICS_ENABLED: 'false'
       N8N_VERSION_NOTIFICATIONS_ENABLED: 'false'
       N8N_TEMPLATES_ENABLED: 'false'

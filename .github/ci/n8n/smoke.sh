@@ -31,6 +31,7 @@ done
 actual=$("${compose[@]}" exec -T n8n n8n --version)
 [[ ${actual##*$'\n'} == "${N8N_CI_IMAGE##*:}" ]]
 "${compose[@]}" exec -T n8n n8n import:workflow --input=/fixture/workflow.json
-"${compose[@]}" exec -T n8n n8n execute --id=n8nCiSmoke2026 | tee "${RUNNER_TEMP:?}/n8n-ci-execution.log"
+# A CLI execution starts its own task broker; isolate it from the running server.
+"${compose[@]}" run --rm --no-deps n8n execute --id=n8nCiSmoke2026 | tee "${RUNNER_TEMP:?}/n8n-ci-execution.log"
 grep -Fq 'n8n-ci-smoke-ok' "$RUNNER_TEMP/n8n-ci-execution.log"
 printf 'n8n %s is ready with PostgreSQL and executed the isolated fixture workflow\n' "${N8N_CI_IMAGE##*:}"
