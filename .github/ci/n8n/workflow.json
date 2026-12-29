@@ -1,0 +1,27 @@
+{
+  "id": "n8nCiSmoke2026",
+  "name": "Isolated n8n CI smoke test",
+  "active": false,
+  "settings": {"executionOrder": "v1"},
+  "nodes": [
+    {
+      "id": "218ba6ef-78d0-46bd-86de-bb82d32f6a20",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [0, 0],
+      "parameters": {}
+    },
+    {
+      "id": "77ed1a78-25b1-44d8-b90f-0d14e1b679c6",
+      "name": "Return fixture result",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [220, 0],
+      "parameters": {"values": {"string": [{"name": "result", "value": "n8n-ci-smoke-ok"}]}}
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {"main": [[{"node": "Return fixture result", "type": "main", "index": 0}]]}
+  }
+}

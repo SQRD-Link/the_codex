@@ -1,0 +1,23 @@
+---
+name: n8n PostgreSQL smoke test
+'on':
+  pull_request:
+    paths: &n8n_paths
+      - hosts/centuries/n8n/docker-compose.yml
+      - .github/ci/n8n/**
+      - .github/workflows/n8n-smoke.yml
+  push:
+    branches: [master]
+    paths: *n8n_paths
+permissions:
+  contents: read
+jobs:
+  verify-n8n:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run n8n and a fixture workflow against isolated PostgreSQL
+        run: bash .github/ci/n8n/smoke.sh
