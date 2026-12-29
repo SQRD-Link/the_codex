@@ -1,6 +1,6 @@
 services:
   n8n:
-    image: docker.n8n.io/n8nio/n8n:2.50.20
+    image: docker.n8n.io/n8nio/n8n:2.50.21
     container_name: n8n-app
     restart: unless-stopped
     env_file: .env
