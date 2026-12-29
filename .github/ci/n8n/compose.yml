@@ -1,0 +1,32 @@
+---
+services:
+  db:
+    image: '${N8N_CI_POSTGRES_IMAGE:?Missing PostgreSQL image}'
+    environment:
+      POSTGRES_USER: n8n_ci
+      POSTGRES_DB: n8n_ci
+      POSTGRES_PASSWORD: n8n_disposable_fixture
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -h 127.0.0.1 -U n8n_ci -d n8n_ci']
+      interval: 2s
+      timeout: 2s
+      retries: 30
+  n8n:
+    image: '${N8N_CI_IMAGE:?Missing n8n image}'
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_TYPE: postgresdb
+      DB_POSTGRESDB_HOST: db
+      DB_POSTGRESDB_DATABASE: n8n_ci
+      DB_POSTGRESDB_USER: n8n_ci
+      DB_POSTGRESDB_PASSWORD: n8n_disposable_fixture
+      N8N_DIAGNOSTICS_ENABLED: 'false'
+      N8N_VERSION_NOTIFICATIONS_ENABLED: 'false'
+      N8N_TEMPLATES_ENABLED: 'false'
+    volumes:
+      - ./workflow.json:/fixture/workflow.json:ro
+networks:
+  default:
+    internal: true
