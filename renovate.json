@@ -1,0 +1,12 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "enabledManagers": ["docker-compose"],
+  "includePaths": ["hosts/centuries/n8n/docker-compose.yml"],
+  "automerge": false,
+  "dependencyDashboard": {"enabled": true},
+  "packageRules": [
+    {"matchPackageNames": ["*"], "enabled": false},
+    {"matchPackageNames": ["docker.n8n.io/n8nio/n8n"], "enabled": true},
+    {"matchUpdateTypes": ["major"], "dependencyDashboardApproval": true}
+  ]
+}
